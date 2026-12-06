@@ -1,0 +1,1176 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>은행 밟고 울지 말자, 충남대 은행 방어지도
+충남대 가을 은행 지뢰 구간 & 우회 동선 맵 (CNU Ginkgo Map)</title>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Pretendard', -apple-system, BlinkMacSystemFont, sans-serif; }
+    body { display: flex; flex-direction: column; height: 100vh; background-color: #f8f9fa; }
+
+    header {
+      background: linear-gradient(135deg, #E59400, #FFD400);
+      color: #212529;
+      padding: 12px 20px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      box-shadow: 0 2px 8px rgba(0,0,0,0.12);
+      z-index: 1000;
+      flex-wrap: wrap;
+      gap: 10px;
+    }
+    header h1 { font-size: 1.2rem; font-weight: 800; display: flex; align-items: center; gap: 8px; }
+    header p { font-size: 0.82rem; color: #343a40; margin-top: 2px; }
+
+    .controls { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+    button {
+      padding: 8px 12px;
+      border: none;
+      border-radius: 8px;
+      font-size: 0.82rem;
+      font-weight: 700;
+      cursor: pointer;
+      transition: all 0.2s;
+      box-shadow: 0 1px 3px rgba(0,0,0,0.15);
+    }
+    .btn-danger-draw { background-color: #212529; color: #fff; }
+    .btn-danger-draw:hover { background-color: #343a40; }
+    .btn-detour-draw { background-color: #2b8a3e; color: #fff; }
+    .btn-detour-draw:hover { background-color: #2f9e44; }
+    .btn-finish { background-color: #e03131; color: #fff; animation: pulse 1.2s infinite; }
+    .btn-map-style { background-color: #1864ab; color: #fff; }
+    .btn-filter { background-color: #fff; color: #212529; }
+    .btn-filter.active { background-color: #E59400; color: #fff; }
+    .btn-copy { background-color: #495057; color: #fff; }
+    .btn-export { background-color: #fff9db; color: #b37400; border: 1px solid #E59400; }
+
+    @keyframes pulse {
+      0% { transform: scale(1); }
+      50% { transform: scale(1.03); }
+      100% { transform: scale(1); }
+    }
+
+    .main-container { display: flex; flex: 1; position: relative; overflow: hidden; }
+    #map { flex: 1; height: 100%; z-index: 1; background: #e9ecef; }
+
+    /* 그리기 안내 배너 */
+    #drawBanner {
+      display: none;
+      position: absolute;
+      top: 14px;
+      left: 50%;
+      transform: translateX(-50%);
+      background: rgba(33, 37, 41, 0.92);
+      color: #fff;
+      padding: 10px 18px;
+      border-radius: 24px;
+      font-size: 0.85rem;
+      font-weight: 600;
+      z-index: 1500;
+      box-shadow: 0 4px 12px rgba(0,0,0,0.25);
+      align-items: center;
+      gap: 12px;
+    }
+
+    .sidebar {
+      width: 360px;
+      background: #fff;
+      border-left: 1px solid #dee2e6;
+      padding: 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      overflow-y: auto;
+      z-index: 500;
+    }
+    .card { background: #f8f9fa; border-radius: 10px; padding: 12px; border: 1px solid #e9ecef; }
+    .card h3 { font-size: 0.92rem; margin-bottom: 8px; color: #212529; }
+
+    /* 범례 스타일 */
+    .legend-list { display: flex; flex-direction: column; gap: 6px; font-size: 0.8rem; }
+    .legend-item { display: flex; align-items: center; gap: 8px; }
+    .color-bar { width: 26px; height: 7px; border-radius: 4px; display: inline-block; flex-shrink: 0; }
+    .color-detour { width: 26px; height: 0; border-top: 4px dashed #2b8a3e; display: inline-block; flex-shrink: 0; }
+
+    .stat-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    .stat-box { background: #fff; padding: 8px; border-radius: 8px; text-align: center; border: 1px solid #dee2e6; }
+    .stat-num { font-size: 1.2rem; font-weight: 800; color: #E59400; }
+    .stat-label { font-size: 0.74rem; color: #868e96; margin-top: 2px; }
+
+    .item-list { list-style: none; display: flex; flex-direction: column; gap: 8px; max-height: 310px; overflow-y: auto; }
+    .list-item {
+      background: #fff;
+      padding: 10px;
+      border-radius: 8px;
+      box-shadow: 0 1px 3px rgba(0,0,0,0.06);
+      font-size: 0.81rem;
+      cursor: pointer;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+    }
+    .list-item:hover { background: #fff9db; }
+    .badge {
+      display: inline-block;
+      padding: 2px 7px;
+      border-radius: 4px;
+      font-size: 0.72rem;
+      font-weight: 800;
+      margin-bottom: 4px;
+    }
+    .badge-high { background: #E59400; color: #fff; }
+    .badge-mid { background: #FFD400; color: #212529; }
+    .badge-low { background: #FFF44F; color: #495057; border: 1px solid #e6db35; }
+    .badge-detour { background: #d3f9d8; color: #2b8a3e; }
+
+    .btn-del {
+      background: #f1f3f5;
+      color: #868e96;
+      padding: 4px 8px;
+      font-size: 0.74rem;
+      border-radius: 6px;
+      box-shadow: none;
+      flex-shrink: 0;
+    }
+    .btn-del:hover { background: #ffe3e3; color: #c92a2a; }
+
+    .empty-msg {
+      text-align: center;
+      color: #868e96;
+      font-size: 0.8rem;
+      padding: 20px 8px;
+      line-height: 1.5;
+    }
+
+    @media (max-width: 768px) {
+      .main-container { flex-direction: column; }
+      .sidebar { width: 100%; height: 44%; border-left: none; border-top: 1px solid #dee2e6; }
+    }
+  </style>
+</head>
+<body>
+
+  <header>
+    <div>
+      <h1>🍂 은행 밟고 울지 말자, 충남대 은행 방어지도</h1>
+      <p> 충남대 은행 낙과 위험 구간 시각화 및 안전 보행 우회로 안내</p>
+    </div>
+    <div class="controls" id="controlBar">
+      <button id="btnDrawDanger" class="btn-danger-draw" onclick="startDrawing('danger')">✏️ 위험 구간 그리기</button>
+      <button id="btnDrawDetour" class="btn-detour-draw" onclick="startDrawing('detour')">🧭 우회 동선 그리기</button>
+      <button id="btnFinishDraw" class="btn-finish" style="display:none;" onclick="finishDrawing()">✅ 구간 그리기 완료</button>
+      <button id="btnCancelDraw" class="btn-filter" style="display:none;" onclick="cancelDrawing()">❌ 취소</button>
+      <button class="btn-map-style" onclick="switchBaseMap()">🛰️ 위성 / 일반지도</button>
+      <button id="btnHighOnly" class="btn-filter" onclick="toggleHighFilter()">🚨 '상(진한 머스타드)'만 보기</button>
+      <button class="btn-copy" onclick="copyCodeArray()">📋 코드 내장용 복사</button>
+      <button class="btn-export" onclick="exportJSON()">💾 JSON 저장</button>
+    </div>
+  </header>
+
+  <div class="main-container">
+    <div id="drawBanner">
+      <span id="drawBannerText">지도를 클릭하여 구간의 꼭짓점을 찍으세요.</span>
+      <button onclick="finishDrawing()" style="background:#FFD400; color:#212529; padding:4px 10px; font-size:0.78rem;">완료</button>
+    </div>
+
+    <div id="map"></div>
+
+    <aside class="sidebar">
+      <div class="card">
+        <h3>🎨 구간 색상 범례</h3>
+        <div class="legend-list">
+          <div class="legend-item"><span class="color-bar" style="background:#E59400;"></span> <b>위험도 상 (진한 머스타드):</b> 암나무 밀집, 낙과·악취 심함</div>
+          <div class="legend-item"><span class="color-bar" style="background:#FFD400;"></span> <b>위험도 중 (개나리색):</b> 보행로 일부 낙과 주의</div>
+          <div class="legend-item"><span class="color-bar" style="background:#FFF44F; border:1px solid #dcd330;"></span> <b>위험도 하 (레몬색):</b> 간헐적 낙과 및 낙엽 구간</div>
+          <div class="legend-item"><span class="color-detour"></span> <b>추천 우회 동선 (초록 점선):</b> 은행 회피 안전 보행로</div>
+        </div>
+      </div>
+
+      <div class="card">
+        <h3>📊 캠퍼스 구간 등록 현황</h3>
+        <div class="stat-grid">
+          <div class="stat-box">
+            <div class="stat-num" id="dangerCount">0</div>
+            <div class="stat-label">은행 낙과 구간</div>
+          </div>
+          <div class="stat-box">
+            <div class="stat-num" id="detourCount" style="color:#2b8a3e;">0</div>
+            <div class="stat-label">추천 우회 동선</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="card" style="flex:1;">
+        <h3>📌 등록된 구간 및 우회 동선 목록</h3>
+        <ul class="item-list" id="routeList"></ul>
+      </div>
+    </aside>
+  </div>
+
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script>
+    // 1. 충남대학교 대덕캠퍼스 중심 좌표
+    const CNU_CENTER = [36.3688, 127.3444];
+    const map = L.map('map', {
+      center: CNU_CENTER,
+      zoom: 16,
+      minZoom: 15,
+      maxZoom: 19,
+      doubleClickZoom: false
+    });
+
+    // 2. 일반지도(독일 OSM 미러) & 위성지도(ESRI)
+    const streetLayer = L.tileLayer('https://tile.openstreetmap.de/{z}/{x}/{y}.png', {
+      maxZoom: 19,
+      attribution: '&copy; OpenStreetMap contributors'
+    });
+
+    const satelliteLayer = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {
+      maxNativeZoom: 18,
+      maxZoom: 19,
+      attribution: 'Tiles &copy; Esri'
+    });
+
+    let isSatellite = false;
+    streetLayer.addTo(map);
+
+    function switchBaseMap() {
+      if (isSatellite) {
+        map.removeLayer(satelliteLayer);
+        streetLayer.addTo(map);
+        isSatellite = false;
+      } else {
+        map.removeLayer(streetLayer);
+        satelliteLayer.addTo(map);
+        isSatellite = true;
+      }
+    }
+
+    const routesLayer = L.layerGroup().addTo(map);
+    const tempDrawLayer = L.layerGroup().addTo(map);
+
+    // =========================================================================
+    // [영구 저장 구역] 조사 완료된 위험 구간(45개) + 추천 우회 동선(5개)
+    const PERMANENT_ROUTES = [
+      {
+        "id": "detour-main-1",
+        "type": "detour",
+        "name": "[우회] 경상대·백마상 앞 폭격 구간 회피 동선",
+        "tip": "대학본부~경상대~백마상 앞 은행 밀집 도로 대신 서쪽 건물 안쪽 안전 보행로로 이동",
+        "coords": [
+          [36.36866, 127.34555],
+          [36.36818, 127.34546],
+          [36.3676, 127.34538],
+          [36.36695, 127.3453],
+          [36.3664, 127.34525]
+        ]
+      },
+      {
+        "id": "detour-eng1-2",
+        "type": "detour",
+        "name": "[우회] 공대 1호관 뒤쪽 계단 안전 통로",
+        "tip": "은행이 많은 공대 1호관 앞 도로 대신 뒤쪽 계단 통로를 이용해 제1학생회관 방향으로 우회",
+        "coords": [
+          [36.36835, 127.34532],
+          [36.3682, 127.34505],
+          [36.36802, 127.34528]
+        ]
+      },
+      {
+        "id": "detour-lib-3",
+        "type": "detour",
+        "name": "[우회] 도서관 정류장 앞 회피 영탑지 산책로",
+        "tip": "정문 방향 도서관 정류장 앞 고위험 구간을 피해 영탑지 연못 옆 보행로로 안전 이동",
+        "coords": [
+          [36.36905, 127.34542],
+          [36.3689, 127.34518],
+          [36.36875, 127.3454]
+        ]
+      },
+      {
+        "id": "detour-makdong-4",
+        "type": "detour",
+        "name": "[우회] 막동~중앙도서관 본관 쪽 안전 보행로",
+        "tip": "악취가 심한 막동-도서관 사이 가로수길 대신 도서관 본관 건물 쪽 보행로 이용",
+        "coords": [
+          [36.36988, 127.34522],
+          [36.36972, 127.3455]
+        ]
+      },
+      {
+        "id": "detour-1796545393431",
+        "type": "detour",
+        "name": "인문대-약대 우회로",
+        "tip": "우리 조금만 돌아가요~",
+        "coords": [
+          [36.369244, 127.342575],
+          [36.368881, 127.3425],
+          [36.368917, 127.342012]
+        ]
+      },
+      {
+        "id": "danger-1796446125602",
+        "type": "danger",
+        "name": "학생생활관 7동 뒤",
+        "level": "중",
+        "tip": "길이 좁아서 은행을 피하기 쉽지 않아요! 만약 차가 없다면 차도로 대피하세요",
+        "coords": [
+          [36.373251, 127.346142],
+          [36.37323, 127.346139],
+          [36.373219, 127.346136],
+          [36.37321, 127.346136],
+          [36.373204, 127.346136],
+          [36.373195, 127.346136],
+          [36.373182, 127.346134],
+          [36.373171, 127.346131]
+        ]
+      },
+      {
+        "id": "danger-1796446225503",
+        "type": "danger",
+        "name": "학생생활관 셔틀버스 정류장",
+        "level": "중",
+        "tip": "",
+        "coords": [
+          [36.372297, 127.34644],
+          [36.372293, 127.346445],
+          [36.372286, 127.346453],
+          [36.372284, 127.346453],
+          [36.372278, 127.346458],
+          [36.372273, 127.346464],
+          [36.372262, 127.346474],
+          [36.372256, 127.34648]
+        ]
+      },
+      {
+        "id": "danger-1796446426813",
+        "type": "danger",
+        "name": "백마상 앞",
+        "level": "상",
+        "tip": "은행이 너무 많아~ 인도 구석의 대리석을 밟으면서 가요",
+        "coords": [
+          [36.366598, 127.345589],
+          [36.366419, 127.345559]
+        ]
+      },
+      {
+        "id": "danger-1796446542814",
+        "type": "danger",
+        "name": "학생생활관 1동 뒤",
+        "level": "하",
+        "tip": "",
+        "coords": [
+          [36.375135, 127.346887],
+          [36.375076, 127.34737]
+        ]
+      },
+      {
+        "id": "danger-1796446628727",
+        "type": "danger",
+        "name": "학생생활관 6동, 7동 사이 주차장",
+        "level": "하",
+        "tip": "공용씽씽이를 빌릴 때 말고는 우회해요~",
+        "coords": [
+          [36.373355, 127.346748],
+          [36.373405, 127.346271]
+        ]
+      },
+      {
+        "id": "danger-1796446762050",
+        "type": "danger",
+        "name": "미술관 앞",
+        "level": "중",
+        "tip": "",
+        "coords": [
+          [36.370543, 127.343733],
+          [36.370515, 127.34398]
+        ]
+      },
+      {
+        "id": "danger-1796469457676",
+        "type": "danger",
+        "name": "카이스트 가는 길 옆 쪽",
+        "level": "하",
+        "tip": "도로가 넓어서 옆으로 피해가세요",
+        "coords": [
+          [36.370722, 127.353233],
+          [36.370614, 127.353206]
+        ]
+      },
+      {
+        "id": "danger-1796469563929",
+        "type": "danger",
+        "name": "중정원 한 켠",
+        "level": "중",
+        "tip": "도로도 넓지만 그만큼 많이 떨어져 있습니다. 하지만 이 곳 말고도 우회 루트가 많으니 다른 길로 지나가세요",
+        "coords": [
+          [36.369679, 127.35223],
+          [36.369628, 127.352332]
+        ]
+      },
+      {
+        "id": "danger-1796469634738",
+        "type": "danger",
+        "name": "농대 3호관 옆 주차장",
+        "level": "하",
+        "tip": "주차장 쪽 길이라 일부러 밟는게 아니라면 밟을 일이 없을 것입니다.",
+        "coords": [
+          [36.369971, 127.351726],
+          [36.369919, 127.351665]
+        ]
+      },
+      {
+        "id": "danger-1796469704517",
+        "type": "danger",
+        "name": "농대에서 궁동 내려가는 길",
+        "level": "중",
+        "tip": "은행이 많긴 하지만 반대편 길도 있고 피하려면 피할 수 있어요!",
+        "coords": [
+          [36.368273, 127.352276],
+          [36.368042, 127.352241]
+        ]
+      },
+      {
+        "id": "danger-1796469813463",
+        "type": "danger",
+        "name": "아리랑 고개 2차",
+        "level": "상",
+        "tip": "외길인데 은행이 많아요.. 화이팅!!",
+        "coords": [
+          [36.370658, 127.348205],
+          [36.370429, 127.348042]
+        ]
+      },
+      {
+        "id": "danger-1796469866176",
+        "type": "danger",
+        "name": "아리랑 고개 1차",
+        "level": "상",
+        "tip": "은행 밭!! 비상!!",
+        "coords": [
+          [36.370106, 127.347752],
+          [36.370244, 127.347913]
+        ]
+      },
+      {
+        "id": "danger-1796469968187",
+        "type": "danger",
+        "name": "충남대 도서관 정류장 앞 길 (농대 방향)",
+        "level": "하",
+        "tip": "은행이 어느정도 있어요. 그냥 반대편 길을 이용해요~",
+        "coords": [
+          [36.369672, 127.347009],
+          [36.369559, 127.346688]
+        ]
+      },
+      {
+        "id": "danger-1796470097031",
+        "type": "danger",
+        "name": "대학본부 앞 쪽 메인 스트리트",
+        "level": "상",
+        "tip": "은행이 매우매우 많으니 대리석 위로 걸어보세요!",
+        "coords": [
+          [36.36864, 127.345915],
+          [36.368493, 127.345894]
+        ]
+      },
+      {
+        "id": "danger-1796470191213",
+        "type": "danger",
+        "name": "경상대 지뢰밭 시작구간",
+        "level": "상",
+        "tip": "대리석으로 올라가서 지나가세요.",
+        "coords": [
+          [36.368201, 127.34584],
+          [36.368087, 127.345816]
+        ]
+      },
+      {
+        "id": "danger-1796470256841",
+        "type": "danger",
+        "name": "경상대 앞 폭격 구간",
+        "level": "상",
+        "tip": "이곳에 발을 디딘 당신에겐 희망이 없습니다.",
+        "coords": [
+          [36.368048, 127.345805],
+          [36.367619, 127.345746]
+        ]
+      },
+      {
+        "id": "danger-1796470326010",
+        "type": "danger",
+        "name": "백마상 앞 길",
+        "level": "상",
+        "tip": "경상대 - 백마상 쪽 길로 돌아가세요",
+        "coords": [
+          [36.36701, 127.345653],
+          [36.366861, 127.345623]
+        ]
+      },
+      {
+        "id": "danger-1796470391801",
+        "type": "danger",
+        "name": "쪽문 비탈길",
+        "level": "중",
+        "tip": "은행이 많으니 옆 계단을 이용하세요",
+        "coords": [
+          [36.363794, 127.347097],
+          [36.363632, 127.347204],
+          [36.363489, 127.347223],
+          [36.363401, 127.347271],
+          [36.363237, 127.347276]
+        ]
+      },
+      {
+        "id": "danger-1796470475259",
+        "type": "danger",
+        "name": "공대 4호관 주차장",
+        "level": "하",
+        "tip": "주차장 쪽 은행이라 크게 신경쓰지 않아도 됩니다",
+        "coords": [
+          [36.365465, 127.347394],
+          [36.365413, 127.347394],
+          [36.365379, 127.347609]
+        ]
+      },
+      {
+        "id": "danger-1796470553502",
+        "type": "danger",
+        "name": "정문 앞 쪽 거리",
+        "level": "하",
+        "tip": "끝 쪽으로 붙어가면 충분히 피할 수 있어요",
+        "coords": [
+          [36.363304, 127.344852],
+          [36.363178, 127.344836]
+        ]
+      },
+      {
+        "id": "danger-1796470632948",
+        "type": "danger",
+        "name": "산학연 버스 정류장 앞",
+        "level": "하",
+        "tip": "도로 끝 쪽에 붙어가세요. 당신이 버스를 기다리는 중이라면 바닥을 주의하세요!",
+        "coords": [
+          [36.365486, 127.345181],
+          [36.365383, 127.345165]
+        ]
+      },
+      {
+        "id": "danger-1796470719108",
+        "type": "danger",
+        "name": "공대 5호관 앞 도로",
+        "level": "중",
+        "tip": "은행이 꽤 많습니다. 하지만 공대 5호관 앞쪽으로 가면 충분히 피할 수 있어요",
+        "coords": [
+          [36.366177, 127.345273],
+          [36.366328, 127.345291]
+        ]
+      },
+      {
+        "id": "danger-1796470835868",
+        "type": "danger",
+        "name": "공대 1호관 앞 도로",
+        "level": "상",
+        "tip": "아쉽지만 반대편도 은행이 많아요 ㅠ 하지만 1학에 가는거라면 방법은 있습니다! 공대 1호관 뒤쪽 계단을 이용하세요",
+        "coords": [
+          [36.368338, 127.345635],
+          [36.368051, 127.345584]
+        ]
+      },
+      {
+        "id": "danger-1796470951696",
+        "type": "danger",
+        "name": "충남대 도서관 정류장 앞 (정문 방향)",
+        "level": "상",
+        "tip": "버스를 타려면 어쩔 수 없이 여기 서있어야합니다. 그게 아니라면 영탑지로 돌아가면 피할 수 있어요",
+        "coords": [
+          [36.368996, 127.345731],
+          [36.368791, 127.345699]
+        ]
+      },
+      {
+        "id": "danger-1796471019032",
+        "type": "danger",
+        "name": "도서관 앞 나무",
+        "level": "중",
+        "tip": "은행이 많지만 나무 한 그루만 조심하면 됩니다! 잘 피해가봐요",
+        "coords": [
+          [36.369253, 127.345763],
+          [36.369161, 127.345753]
+        ]
+      },
+      {
+        "id": "danger-1796471092214",
+        "type": "danger",
+        "name": "막동 - 도서관 사이 길",
+        "level": "상",
+        "tip": "냄새도 지독하고 피하기도 어렵습니다.. 도서관 쪽 길을 이용하세요",
+        "coords": [
+          [36.369778, 127.345109],
+          [36.369631, 127.345369]
+        ]
+      },
+      {
+        "id": "danger-1796471186276",
+        "type": "danger",
+        "name": "막동 1",
+        "level": "중",
+        "tip": "길이 좁은데 은행도 많아요. 하지만 막동 쪽으로 걸어가면 됩니다",
+        "coords": [
+          [36.370136, 127.344321],
+          [36.370026, 127.344294]
+        ]
+      },
+      {
+        "id": "danger-1796471231343",
+        "type": "danger",
+        "name": "막동 2",
+        "level": "중",
+        "tip": "막동 쪽으로!",
+        "coords": [
+          [36.369735, 127.344262],
+          [36.369614, 127.34424]
+        ]
+      },
+      {
+        "id": "danger-1796471284578",
+        "type": "danger",
+        "name": "막동 쓰레기통 앞",
+        "level": "상",
+        "tip": "막동을 야무지게 즐긴 당신! 은행 맛 좀 보셔야 합니다 ㅠㅠ",
+        "coords": [
+          [36.369197, 127.344189],
+          [36.369078, 127.344165],
+          [36.369081, 127.344283],
+          [36.36918, 127.344294],
+          [36.369197, 127.344208]
+        ]
+      },
+      {
+        "id": "danger-1796471362303",
+        "type": "danger",
+        "name": "인문대 - 약대 지름길",
+        "level": "상",
+        "tip": "은행과 시간을 교환하시겠습니까? 옆 길로 가도 1분도 더 안걸립니다",
+        "coords": [
+          [36.369195, 127.342559],
+          [36.368914, 127.342063]
+        ]
+      },
+      {
+        "id": "danger-1796471424441",
+        "type": "danger",
+        "name": "서문 앞 보행로",
+        "level": "중",
+        "tip": "은행길이 꽤 길게 형성되어 있으니 반대편으로 가세요",
+        "coords": [
+          [36.370156, 127.342168],
+          [36.370268, 127.342637]
+        ]
+      },
+      {
+        "id": "danger-1796471524677",
+        "type": "danger",
+        "name": "사회과학대학 주차장 뒷 편",
+        "level": "하",
+        "tip": "주차장 쪽이니 갈 일이 거의 없을 것입니다",
+        "coords": [
+          [36.366003, 127.341843],
+          [36.366226, 127.341658],
+          [36.366407, 127.341666],
+          [36.366506, 127.341864]
+        ]
+      },
+      {
+        "id": "danger-1796471603657",
+        "type": "danger",
+        "name": "자연대 - 교양관 사이 주차장",
+        "level": "하",
+        "tip": "대부분 주차 구간에 은행이 있으니 발 밑을 조금만 신경쓰면 밟지 않을 수 있습니다.",
+        "coords": [
+          [36.367338, 127.340545],
+          [36.367331, 127.340655]
+        ]
+      },
+      {
+        "id": "danger-1796471676333",
+        "type": "danger",
+        "name": "자연대 주차장",
+        "level": "하",
+        "tip": "주차장 중간에 있으니 길 끝에 너무 붙어가지만 마세요",
+        "coords": [
+          [36.367098, 127.340389],
+          [36.367091, 127.340475]
+        ]
+      },
+      {
+        "id": "danger-1796471780720",
+        "type": "danger",
+        "name": "약초관리동 - 신궁동 쪽",
+        "level": "중",
+        "tip": "은행이 넓게 포진되어 있진 않지만 길이 외길이고 좁아서 주의해야합니다. 이미 이쪽으로 온 이상 어쩔 수 없죠 뭐..",
+        "coords": [
+          [36.364671, 127.341451],
+          [36.364742, 127.341572]
+        ]
+      },
+      {
+        "id": "danger-1796471873238",
+        "type": "danger",
+        "name": "사회과학대학 - 노천극장 인도",
+        "level": "하",
+        "tip": "은행이 살짝 있지만 옆에 차도가 넓고 차가 많이 다니는 곳도 아니니 차도로 이동하세요",
+        "coords": [
+          [36.365776, 127.342159],
+          [36.365979, 127.342403]
+        ]
+      },
+      {
+        "id": "danger-1796472213312",
+        "type": "danger",
+        "name": "사범대, 자연과학대학 2호관 앞  ",
+        "level": "중",
+        "tip": "살짝 옆으로 피하세요~",
+        "coords": [
+          [36.370364, 127.343966],
+          [36.370416, 127.343749]
+        ]
+      },
+      {
+        "id": "danger-1796472254340",
+        "type": "danger",
+        "name": "사범대, 자연과학대학 앞 (2) ",
+        "level": "중",
+        "tip": "옆으로 살짝 피하세요!",
+        "coords": [
+          [36.370338, 127.342947],
+          [36.370385, 127.343247]
+        ]
+      },
+      {
+        "id": "danger-1796472378800",
+        "type": "danger",
+        "name": "스포렉스 건너편 (1)",
+        "level": "상",
+        "tip": "은행도 많고 길도 좁아요! 밟지 않게 조심해요~",
+        "coords": [
+          [36.370688, 127.342899],
+          [36.370835, 127.342896]
+        ]
+      },
+      {
+        "id": "danger-1796472567113",
+        "type": "danger",
+        "name": "스포렉스 건너편 (2)",
+        "level": "중",
+        "tip": "길이 좁은데 은행이 꽤 있어요! 조심해요~",
+        "coords": [
+          [36.371438, 127.342942],
+          [36.371323, 127.34291],
+          [36.371228, 127.34291]
+        ]
+      },
+      {
+        "id": "danger-1796472676206",
+        "type": "danger",
+        "name": "생활과학대학 주차장 구석",
+        "level": "하",
+        "tip": "주차장 구석에 은행나무 1그루가 덩그러니~",
+        "coords": [
+          [36.376539, 127.343548],
+          [36.376513, 127.343553]
+        ]
+      },
+      {
+        "id": "danger-1796472762219",
+        "type": "danger",
+        "name": "북부운동장 입구 (1)",
+        "level": "중",
+        "tip": "옆으로 살짝 피하기~",
+        "coords": [
+          [36.372687, 127.343202],
+          [36.372618, 127.343164]
+        ]
+      },
+      {
+        "id": "danger-1796472825157",
+        "type": "danger",
+        "name": "스포렉스 오른편 주차장 가는 길",
+        "level": "중",
+        "tip": "길이 넓어서 은행을 피할 수 있지만 도로니까 조심하세요!",
+        "coords": [
+          [36.371929, 127.342869],
+          [36.371957, 127.342671]
+        ]
+      },
+      {
+        "id": "danger-1796472905214",
+        "type": "danger",
+        "name": "서문->인문관 들어오는 길목",
+        "level": "중",
+        "tip": "길이 좁으니 조심하세요!",
+        "coords": [
+          [36.369727, 127.340861],
+          [36.369746, 127.340965],
+          [36.369668, 127.341027]
+        ]
+      },
+      {
+        "id": "danger-1796472983771",
+        "type": "danger",
+        "name": "공동실험실습관 들어오는 도로",
+        "level": "하",
+        "tip": "은행나무들이 있지만 열매 갯수는 적어요! 도로니까 차를 조심하세요",
+        "coords": [
+          [36.369522, 127.341064],
+          [36.369433, 127.34092]
+        ]
+      },
+      {
+        "id": "danger-1796473060077",
+        "type": "danger",
+        "name": "사범대학으로 들어오는 도로",
+        "level": "중",
+        "tip": "은행열매들을 피해가요~",
+        "coords": [
+          [36.369062, 127.340753],
+          [36.369001, 127.340608]
+        ]
+      },
+      {
+        "id": "danger-1796473145905",
+        "type": "danger",
+        "name": "자연과학대학 3,4호관 가는 길",
+        "level": "중",
+        "tip": "살짝 피하면 끝~",
+        "coords": [
+          [36.366961, 127.339439],
+          [36.36678, 127.339385]
+        ]
+      },
+      {
+        "id": "danger-1796473206456",
+        "type": "danger",
+        "name": "생명시스템과학대학 앞",
+        "level": "하",
+        "tip": "열매들이 많지 않아요~",
+        "coords": [
+          [36.375547, 127.343959],
+          [36.375757, 127.343189]
+        ]
+      },
+      {
+        "id": "danger-1796473232615",
+        "type": "danger",
+        "name": "생활과학대학 주차장",
+        "level": "하",
+        "tip": "주자창이니 돌아가요~",
+        "coords": [
+          [36.376055, 127.343379],
+          [36.375899, 127.343318]
+        ]
+      },
+      {
+        "id": "danger-1796473302562",
+        "type": "danger",
+        "name": "교양관 뒤 쉼터 (1)",
+        "level": "하",
+        "tip": "나무들이 어려서 아직 열매가 적어요~",
+        "coords": [
+          [36.367606, 127.340631],
+          [36.367572, 127.340518]
+        ]
+      },
+      {
+        "id": "danger-1796473361592",
+        "type": "danger",
+        "name": "자연과학대학 뒤 주차장",
+        "level": "하",
+        "tip": "열매가 많지 않아요~",
+        "coords": [
+          [36.367244, 127.339719],
+          [36.367226, 127.339837]
+        ]
+      }
+    ];
+    // =========================================================================
+
+    const STORAGE_KEY = 'cnu_ginkgo_routes_v2';
+    let localRoutes = JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]');
+    const mergedMap = new Map();
+    [...PERMANENT_ROUTES, ...localRoutes].forEach(item => mergedMap.set(item.id, item));
+    let routeData = Array.from(mergedMap.values());
+
+    let drawMode = null; // 'danger' 또는 'detour'
+    let tempPoints = [];
+    let highOnly = false;
+
+    function saveToLocal() {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(routeData));
+    }
+
+    // 위험도별 색상 반환 함수 (상: 진한 황금 머스타드 #E59400, 중: 개나리색 #FFD400, 하: 레몬색 #FFF44F)
+    function getLevelStyle(level) {
+      if (level === '상') return { color: '#E59400', badge: 'badge-high', label: '상 (진한 머스타드)' };
+      if (level === '중') return { color: '#FFD400', badge: 'badge-mid', label: '중 (개나리색)' };
+      return { color: '#FFF44F', badge: 'badge-low', label: '하 (레몬색)' };
+    }
+
+    // 3. 구간 및 우회 동선 렌더링
+    function renderRoutes() {
+      routesLayer.clearLayers();
+      const listEl = document.getElementById('routeList');
+      listEl.innerHTML = '';
+
+      const dangerRoutes = routeData.filter(r => r.type === 'danger');
+      const detourRoutes = routeData.filter(r => r.type === 'detour');
+
+      document.getElementById('dangerCount').innerText = dangerRoutes.length;
+      document.getElementById('detourCount').innerText = detourRoutes.length;
+
+      const filtered = highOnly
+        ? routeData.filter(r => r.type === 'detour' || r.level === '상')
+        : routeData;
+
+      if (filtered.length === 0) {
+        listEl.innerHTML = `
+          <div class="empty-msg">
+            등록된 구간이 없습니다.<br>
+            상단 <b>[✏️ 위험 구간 그리기]</b> 또는 <b>[🧭 우회 동선 그리기]</b>를 눌러<br>
+            보행로 구간을 선으로 표시해 보세요!
+          </div>
+        `;
+        return;
+      }
+
+      filtered.forEach(route => {
+        let polyline;
+        let badgeHtml = '';
+        let borderColor = '#2b8a3e';
+
+        if (route.type === 'danger') {
+          const style = getLevelStyle(route.level);
+          borderColor = style.color;
+
+          L.polyline(route.coords, {
+            color: '#495057',
+            weight: 11,
+            opacity: 0.35,
+            lineCap: 'round',
+            lineJoin: 'round'
+          }).addTo(routesLayer);
+
+          polyline = L.polyline(route.coords, {
+            color: style.color,
+            weight: 8,
+            opacity: 0.95,
+            lineCap: 'round',
+            lineJoin: 'round'
+          }).addTo(routesLayer);
+
+          badgeHtml = `<span class="badge ${style.badge}">위험도: ${style.label}</span>`;
+        } else {
+          polyline = L.polyline(route.coords, {
+            color: '#2b8a3e',
+            weight: 6,
+            opacity: 0.9,
+            dashArray: '10, 10',
+            lineCap: 'round'
+          }).addTo(routesLayer);
+
+          badgeHtml = `<span class="badge badge-detour">🧭 추천 우회 동선</span>`;
+        }
+
+        const startPt = route.coords[0];
+        const endPt = route.coords[route.coords.length - 1];
+        [startPt, endPt].forEach(pt => {
+          L.circleMarker(pt, {
+            radius: 5,
+            color: '#212529',
+            weight: 1.5,
+            fillColor: borderColor,
+            fillOpacity: 1
+          }).addTo(routesLayer);
+        });
+
+        polyline.bindPopup(`
+          <div style="min-width:190px; line-height:1.45;">
+            ${badgeHtml}<br>
+            <strong style="font-size:14px;">${route.name}</strong><br>
+            <span style="font-size:12px; color:#495057;">💡 ${route.tip || '안내 메모 없음'}</span>
+          </div>
+        `);
+
+        const li = document.createElement('li');
+        li.className = 'list-item';
+        li.style.borderLeft = `5px solid ${borderColor}`;
+        li.innerHTML = `
+          <div onclick="focusRoute('${route.id}')" style="flex:1;">
+            ${badgeHtml}
+            <div><strong>${route.name}</strong></div>
+            <div style="color:#868e96; font-size:0.74rem; margin-top:2px;">${route.tip || ''}</div>
+          </div>
+          <button class="btn-del" onclick="deleteRoute('${route.id}')">삭제</button>
+        `;
+        listEl.appendChild(li);
+      });
+    }
+
+    window.focusRoute = function(id) {
+      const target = routeData.find(r => r.id === id);
+      if (!target) return;
+      const bounds = L.latLngBounds(target.coords);
+      map.fitBounds(bounds, { padding: [60, 60], maxZoom: 18 });
+    };
+
+    window.deleteRoute = function(id) {
+      if (!confirm('이 구간을 삭제할까요?')) return;
+      routeData = routeData.filter(r => r.id !== id);
+      saveToLocal();
+      renderRoutes();
+    };
+
+    // 4. 구간 그리기 모드 제어
+    function startDrawing(mode) {
+      drawMode = mode;
+      tempPoints = [];
+      tempDrawLayer.clearLayers();
+
+      document.getElementById('btnDrawDanger').style.display = 'none';
+      document.getElementById('btnDrawDetour').style.display = 'none';
+      document.getElementById('btnFinishDraw').style.display = 'inline-block';
+      document.getElementById('btnCancelDraw').style.display = 'inline-block';
+
+      const banner = document.getElementById('drawBanner');
+      const bannerText = document.getElementById('drawBannerText');
+      banner.style.display = 'flex';
+      bannerText.innerText = mode === 'danger'
+        ? '✏️ [위험 구간] 보행로를 따라 클릭해 선을 긋고, 끝나면 [완료]를 누르세요.'
+        : '🧭 [우회 동선] 은행 구역을 피하는 안전한 길을 클릭해 연결한 뒤 [완료]를 누르세요.';
+
+      document.getElementById('map').style.cursor = 'crosshair';
+    }
+
+    function cancelDrawing() {
+      drawMode = null;
+      tempPoints = [];
+      tempDrawLayer.clearLayers();
+
+      document.getElementById('btnDrawDanger').style.display = 'inline-block';
+      document.getElementById('btnDrawDetour').style.display = 'inline-block';
+      document.getElementById('btnFinishDraw').style.display = 'none';
+      document.getElementById('btnCancelDraw').style.display = 'none';
+      document.getElementById('drawBanner').style.display = 'none';
+      document.getElementById('map').style.cursor = '';
+    }
+
+    map.on('click', function(e) {
+      if (!drawMode) return;
+      const latlng = [Number(e.latlng.lat.toFixed(6)), Number(e.latlng.lng.toFixed(6))];
+      tempPoints.push(latlng);
+
+      tempDrawLayer.clearLayers();
+      const previewColor = drawMode === 'danger' ? '#E59400' : '#2b8a3e';
+
+      tempPoints.forEach(pt => {
+        L.circleMarker(pt, {
+          radius: 5,
+          color: '#fff',
+          weight: 2,
+          fillColor: previewColor,
+          fillOpacity: 1
+        }).addTo(tempDrawLayer);
+      });
+
+      if (tempPoints.length >= 2) {
+        L.polyline(tempPoints, {
+          color: previewColor,
+          weight: 6,
+          dashArray: drawMode === 'detour' ? '8, 8' : null
+        }).addTo(tempDrawLayer);
+      }
+    });
+
+    function finishDrawing() {
+      if (tempPoints.length < 2) {
+        alert('구간을 만들려면 지도 위에서 최소 2개 이상의 지점을 클릭해야 합니다!');
+        return;
+      }
+
+      if (drawMode === 'danger') {
+        const name = prompt('1단계: 위험 구간 이름을 입력하세요 (예: 제1학생회관~중앙도서관 보행로):', '');
+        if (!name) return;
+
+        const levelInput = prompt('2단계: 위험도를 입력하세요 (상 / 중 / 하 중 입력):\n• 상: 진한 머스타드색\n• 중: 개나리색\n• 하: 레몬색', '상');
+        const level = ['상', '중', '하'].includes(levelInput) ? levelInput : '중';
+
+        const tip = prompt('3단계: 낙과 현황 및 우회 추천 안내를 입력하세요 (예: 우측 차도 건너편 인도로 우회 권장):', '로드뷰 확인 완료, 보행 주의');
+
+        routeData.push({
+          id: 'danger-' + Date.now(),
+          type: 'danger',
+          name: name,
+          level: level,
+          tip: tip || '',
+          coords: tempPoints
+        });
+      } else {
+        const name = prompt('1단계: 우회 동선 이름을 입력하세요 (예: 도서관 뒤편 안전 우회길):', '');
+        if (!name) return;
+
+        const tip = prompt('2단계: 우회 동선 안내 설명을 입력하세요 (예: 은행나무가 없는 건물 안쪽 통로로 이동):', '은행 지뢰 없는 안전 보행로');
+
+        routeData.push({
+          id: 'detour-' + Date.now(),
+          type: 'detour',
+          name: name,
+          tip: tip || '',
+          coords: tempPoints
+        });
+      }
+
+      saveToLocal();
+      renderRoutes();
+      cancelDrawing();
+    }
+
+    // 5. 위험도 '상(진한 머스타드)' 필터
+    function toggleHighFilter() {
+      highOnly = !highOnly;
+      document.getElementById('btnHighOnly').classList.toggle('active', highOnly);
+      renderRoutes();
+    }
+
+    // 6. 코드 내장용 복사 (영구 저장)
+    function copyCodeArray() {
+      if (routeData.length === 0) {
+        alert('먼저 지도에 위험 구간이나 우회 동선을 1개 이상 그려주세요!');
+        return;
+      }
+      const codeSnippet = `const PERMANENT_ROUTES = ${JSON.stringify(routeData, null, 2)};`;
+      navigator.clipboard.writeText(codeSnippet).then(() => {
+        alert('✅ 클립보드에 복사되었습니다!\n\n메모장에서 HTML 파일을 열고 기존 "const PERMANENT_ROUTES = [...];" 부분을 지운 뒤 붙여넣기(Ctrl+V) 하고 저장하세요.');
+      }).catch(() => {
+        prompt('아래 코드를 전체 복사(Ctrl+C)하여 HTML 파일의 PERMANENT_ROUTES 자리에 붙여넣으세요:', codeSnippet);
+      });
+    }
+
+    // 7. JSON 다운로드
+    function exportJSON() {
+      const dataStr = "data:text/json;charset=utf-8," + encodeURIComponent(JSON.stringify(routeData, null, 2));
+      const a = document.createElement('a');
+      a.setAttribute("href", dataStr);
+      a.setAttribute("download", "cnu_ginkgo_routes.json");
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+    }
+
+    renderRoutes();
+  </script>
+</body>
+</html>
