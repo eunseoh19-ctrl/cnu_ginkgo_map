@@ -36,44 +36,12 @@
       transition: all 0.2s;
       box-shadow: 0 1px 3px rgba(0,0,0,0.15);
     }
-    .btn-danger-draw { background-color: #212529; color: #fff; }
-    .btn-danger-draw:hover { background-color: #343a40; }
-    .btn-detour-draw { background-color: #2b8a3e; color: #fff; }
-    .btn-detour-draw:hover { background-color: #2f9e44; }
-    .btn-finish { background-color: #e03131; color: #fff; animation: pulse 1.2s infinite; }
     .btn-map-style { background-color: #1864ab; color: #fff; }
     .btn-filter { background-color: #fff; color: #212529; }
     .btn-filter.active { background-color: #E59400; color: #fff; }
-    .btn-copy { background-color: #495057; color: #fff; }
-    .btn-export { background-color: #fff9db; color: #b37400; border: 1px solid #E59400; }
-
-    @keyframes pulse {
-      0% { transform: scale(1); }
-      50% { transform: scale(1.03); }
-      100% { transform: scale(1); }
-    }
 
     .main-container { display: flex; flex: 1; position: relative; overflow: hidden; }
     #map { flex: 1; height: 100%; z-index: 1; background: #e9ecef; }
-
-    /* 그리기 안내 배너 */
-    #drawBanner {
-      display: none;
-      position: absolute;
-      top: 14px;
-      left: 50%;
-      transform: translateX(-50%);
-      background: rgba(33, 37, 41, 0.92);
-      color: #fff;
-      padding: 10px 18px;
-      border-radius: 24px;
-      font-size: 0.85rem;
-      font-weight: 600;
-      z-index: 1500;
-      box-shadow: 0 4px 12px rgba(0,0,0,0.25);
-      align-items: center;
-      gap: 12px;
-    }
 
     .sidebar {
       width: 360px;
@@ -127,25 +95,6 @@
     .badge-low { background: #FFF44F; color: #495057; border: 1px solid #e6db35; }
     .badge-detour { background: #d3f9d8; color: #2b8a3e; }
 
-    .btn-del {
-      background: #f1f3f5;
-      color: #868e96;
-      padding: 4px 8px;
-      font-size: 0.74rem;
-      border-radius: 6px;
-      box-shadow: none;
-      flex-shrink: 0;
-    }
-    .btn-del:hover { background: #ffe3e3; color: #c92a2a; }
-
-    .empty-msg {
-      text-align: center;
-      color: #868e96;
-      font-size: 0.8rem;
-      padding: 20px 8px;
-      line-height: 1.5;
-    }
-
     @media (max-width: 768px) {
       .main-container { flex-direction: column; }
       .sidebar { width: 100%; height: 44%; border-left: none; border-top: 1px solid #dee2e6; }
@@ -157,26 +106,15 @@
   <header>
     <div>
       <h1>🍂 은행 밟고 울지 말자, 충남대 은행 방어지도</h1>
-      <p> 충남대 은행 낙과 위험 구간 시각화 및 안전 보행 우회로 안내</p>
+      <p>대덕캠퍼스 은행 낙과 위험 구간 시각화 및 안전 보행 우회로 안내</p>
     </div>
     <div class="controls" id="controlBar">
-      <button id="btnDrawDanger" class="btn-danger-draw" onclick="startDrawing('danger')">✏️ 위험 구간 그리기</button>
-      <button id="btnDrawDetour" class="btn-detour-draw" onclick="startDrawing('detour')">🧭 우회 동선 그리기</button>
-      <button id="btnFinishDraw" class="btn-finish" style="display:none;" onclick="finishDrawing()">✅ 구간 그리기 완료</button>
-      <button id="btnCancelDraw" class="btn-filter" style="display:none;" onclick="cancelDrawing()">❌ 취소</button>
       <button class="btn-map-style" onclick="switchBaseMap()">🛰️ 위성 / 일반지도</button>
       <button id="btnHighOnly" class="btn-filter" onclick="toggleHighFilter()">🚨 '상(진한 머스타드)'만 보기</button>
-      <button class="btn-copy" onclick="copyCodeArray()">📋 코드 내장용 복사</button>
-      <button class="btn-export" onclick="exportJSON()">💾 JSON 저장</button>
     </div>
   </header>
 
   <div class="main-container">
-    <div id="drawBanner">
-      <span id="drawBannerText">지도를 클릭하여 구간의 꼭짓점을 찍으세요.</span>
-      <button onclick="finishDrawing()" style="background:#FFD400; color:#212529; padding:4px 10px; font-size:0.78rem;">완료</button>
-    </div>
-
     <div id="map"></div>
 
     <aside class="sidebar">
@@ -219,8 +157,7 @@
       center: CNU_CENTER,
       zoom: 16,
       minZoom: 15,
-      maxZoom: 19,
-      doubleClickZoom: false
+      maxZoom: 19
     });
 
     // 2. 일반지도(독일 OSM 미러) & 위성지도(ESRI)
@@ -251,7 +188,6 @@
     }
 
     const routesLayer = L.layerGroup().addTo(map);
-    const tempDrawLayer = L.layerGroup().addTo(map);
 
     // =========================================================================
     // [영구 저장 구역] 조사 완료된 위험 구간(45개) + 추천 우회 동선(5개)
@@ -899,19 +835,8 @@
     ];
     // =========================================================================
 
-    const STORAGE_KEY = 'cnu_ginkgo_routes_v2';
-    let localRoutes = JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]');
-    const mergedMap = new Map();
-    [...PERMANENT_ROUTES, ...localRoutes].forEach(item => mergedMap.set(item.id, item));
-    let routeData = Array.from(mergedMap.values());
-
-    let drawMode = null; // 'danger' 또는 'detour'
-    let tempPoints = [];
+    let routeData = [...PERMANENT_ROUTES];
     let highOnly = false;
-
-    function saveToLocal() {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(routeData));
-    }
 
     // 위험도별 색상 반환 함수 (상: 진한 황금 머스타드 #E59400, 중: 개나리색 #FFD400, 하: 레몬색 #FFF44F)
     function getLevelStyle(level) {
@@ -935,17 +860,6 @@
       const filtered = highOnly
         ? routeData.filter(r => r.type === 'detour' || r.level === '상')
         : routeData;
-
-      if (filtered.length === 0) {
-        listEl.innerHTML = `
-          <div class="empty-msg">
-            등록된 구간이 없습니다.<br>
-            상단 <b>[✏️ 위험 구간 그리기]</b> 또는 <b>[🧭 우회 동선 그리기]</b>를 눌러<br>
-            보행로 구간을 선으로 표시해 보세요!
-          </div>
-        `;
-        return;
-      }
 
       filtered.forEach(route => {
         let polyline;
@@ -1014,7 +928,6 @@
             <div><strong>${route.name}</strong></div>
             <div style="color:#868e96; font-size:0.74rem; margin-top:2px;">${route.tip || ''}</div>
           </div>
-          <button class="btn-del" onclick="deleteRoute('${route.id}')">삭제</button>
         `;
         listEl.appendChild(li);
       });
@@ -1027,147 +940,11 @@
       map.fitBounds(bounds, { padding: [60, 60], maxZoom: 18 });
     };
 
-    window.deleteRoute = function(id) {
-      if (!confirm('이 구간을 삭제할까요?')) return;
-      routeData = routeData.filter(r => r.id !== id);
-      saveToLocal();
-      renderRoutes();
-    };
-
-    // 4. 구간 그리기 모드 제어
-    function startDrawing(mode) {
-      drawMode = mode;
-      tempPoints = [];
-      tempDrawLayer.clearLayers();
-
-      document.getElementById('btnDrawDanger').style.display = 'none';
-      document.getElementById('btnDrawDetour').style.display = 'none';
-      document.getElementById('btnFinishDraw').style.display = 'inline-block';
-      document.getElementById('btnCancelDraw').style.display = 'inline-block';
-
-      const banner = document.getElementById('drawBanner');
-      const bannerText = document.getElementById('drawBannerText');
-      banner.style.display = 'flex';
-      bannerText.innerText = mode === 'danger'
-        ? '✏️ [위험 구간] 보행로를 따라 클릭해 선을 긋고, 끝나면 [완료]를 누르세요.'
-        : '🧭 [우회 동선] 은행 구역을 피하는 안전한 길을 클릭해 연결한 뒤 [완료]를 누르세요.';
-
-      document.getElementById('map').style.cursor = 'crosshair';
-    }
-
-    function cancelDrawing() {
-      drawMode = null;
-      tempPoints = [];
-      tempDrawLayer.clearLayers();
-
-      document.getElementById('btnDrawDanger').style.display = 'inline-block';
-      document.getElementById('btnDrawDetour').style.display = 'inline-block';
-      document.getElementById('btnFinishDraw').style.display = 'none';
-      document.getElementById('btnCancelDraw').style.display = 'none';
-      document.getElementById('drawBanner').style.display = 'none';
-      document.getElementById('map').style.cursor = '';
-    }
-
-    map.on('click', function(e) {
-      if (!drawMode) return;
-      const latlng = [Number(e.latlng.lat.toFixed(6)), Number(e.latlng.lng.toFixed(6))];
-      tempPoints.push(latlng);
-
-      tempDrawLayer.clearLayers();
-      const previewColor = drawMode === 'danger' ? '#E59400' : '#2b8a3e';
-
-      tempPoints.forEach(pt => {
-        L.circleMarker(pt, {
-          radius: 5,
-          color: '#fff',
-          weight: 2,
-          fillColor: previewColor,
-          fillOpacity: 1
-        }).addTo(tempDrawLayer);
-      });
-
-      if (tempPoints.length >= 2) {
-        L.polyline(tempPoints, {
-          color: previewColor,
-          weight: 6,
-          dashArray: drawMode === 'detour' ? '8, 8' : null
-        }).addTo(tempDrawLayer);
-      }
-    });
-
-    function finishDrawing() {
-      if (tempPoints.length < 2) {
-        alert('구간을 만들려면 지도 위에서 최소 2개 이상의 지점을 클릭해야 합니다!');
-        return;
-      }
-
-      if (drawMode === 'danger') {
-        const name = prompt('1단계: 위험 구간 이름을 입력하세요 (예: 제1학생회관~중앙도서관 보행로):', '');
-        if (!name) return;
-
-        const levelInput = prompt('2단계: 위험도를 입력하세요 (상 / 중 / 하 중 입력):\n• 상: 진한 머스타드색\n• 중: 개나리색\n• 하: 레몬색', '상');
-        const level = ['상', '중', '하'].includes(levelInput) ? levelInput : '중';
-
-        const tip = prompt('3단계: 낙과 현황 및 우회 추천 안내를 입력하세요 (예: 우측 차도 건너편 인도로 우회 권장):', '로드뷰 확인 완료, 보행 주의');
-
-        routeData.push({
-          id: 'danger-' + Date.now(),
-          type: 'danger',
-          name: name,
-          level: level,
-          tip: tip || '',
-          coords: tempPoints
-        });
-      } else {
-        const name = prompt('1단계: 우회 동선 이름을 입력하세요 (예: 도서관 뒤편 안전 우회길):', '');
-        if (!name) return;
-
-        const tip = prompt('2단계: 우회 동선 안내 설명을 입력하세요 (예: 은행나무가 없는 건물 안쪽 통로로 이동):', '은행 지뢰 없는 안전 보행로');
-
-        routeData.push({
-          id: 'detour-' + Date.now(),
-          type: 'detour',
-          name: name,
-          tip: tip || '',
-          coords: tempPoints
-        });
-      }
-
-      saveToLocal();
-      renderRoutes();
-      cancelDrawing();
-    }
-
-    // 5. 위험도 '상(진한 머스타드)' 필터
+    // 4. 위험도 '상(진한 머스타드)' 필터
     function toggleHighFilter() {
       highOnly = !highOnly;
       document.getElementById('btnHighOnly').classList.toggle('active', highOnly);
       renderRoutes();
-    }
-
-    // 6. 코드 내장용 복사 (영구 저장)
-    function copyCodeArray() {
-      if (routeData.length === 0) {
-        alert('먼저 지도에 위험 구간이나 우회 동선을 1개 이상 그려주세요!');
-        return;
-      }
-      const codeSnippet = `const PERMANENT_ROUTES = ${JSON.stringify(routeData, null, 2)};`;
-      navigator.clipboard.writeText(codeSnippet).then(() => {
-        alert('✅ 클립보드에 복사되었습니다!\n\n메모장에서 HTML 파일을 열고 기존 "const PERMANENT_ROUTES = [...];" 부분을 지운 뒤 붙여넣기(Ctrl+V) 하고 저장하세요.');
-      }).catch(() => {
-        prompt('아래 코드를 전체 복사(Ctrl+C)하여 HTML 파일의 PERMANENT_ROUTES 자리에 붙여넣으세요:', codeSnippet);
-      });
-    }
-
-    // 7. JSON 다운로드
-    function exportJSON() {
-      const dataStr = "data:text/json;charset=utf-8," + encodeURIComponent(JSON.stringify(routeData, null, 2));
-      const a = document.createElement('a');
-      a.setAttribute("href", dataStr);
-      a.setAttribute("download", "cnu_ginkgo_routes.json");
-      document.body.appendChild(a);
-      a.click();
-      a.remove();
     }
 
     renderRoutes();
